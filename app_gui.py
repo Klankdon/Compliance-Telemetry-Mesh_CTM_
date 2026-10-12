@@ -1,5 +1,4 @@
 import sys
-import PyQt6.sip  # Forces PyInstaller to bundle the C++ bindings
 import requests
 from PyQt6.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout, 
