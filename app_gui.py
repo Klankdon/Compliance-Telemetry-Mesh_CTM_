@@ -6,7 +6,7 @@ from PyQt6.QtWidgets import (
 )
 
 # Set to HP EliteDesk's static Tailscale IP
-API_ENDPOINT = "http://100.110.120.130:8000/api/audit"
+API_ENDPOINT = "http://192.168.23.8:8000/api/audit"
 
 class AuditClientApp(QWidget):
     def __init__(self):
@@ -15,7 +15,7 @@ class AuditClientApp(QWidget):
 
     def initUI(self):
         self.setWindowTitle("BVI Clinical Documentation Compliance Auditor")
-        self.resize(700, 600)
+        self.resize(750, 650)
         layout = QVBoxLayout()
 
         # Input fields
@@ -40,11 +40,16 @@ class AuditClientApp(QWidget):
         self.btn.clicked.connect(self.submit_audit)
         layout.addWidget(self.btn)
 
-        # Output Results
+        # Output Results Scorecard
         self.result_label = QLabel("Status: Ready")
         self.result_label.setStyleSheet("font-weight: bold; font-size: 14px;")
         layout.addWidget(self.result_label)
 
+        self.source_label = QLabel("Suspected Engine: N/A")
+        self.source_label.setStyleSheet("font-size: 13px; color: #555;")
+        layout.addWidget(self.source_label)
+
+        layout.addWidget(QLabel("Forensic Indicators & Reasoning:"))
         self.reasons_out = QTextEdit()
         self.reasons_out.setReadOnly(True)
         layout.addWidget(self.reasons_out)
@@ -61,7 +66,7 @@ class AuditClientApp(QWidget):
             return
 
         self.btn.setEnabled(False)
-        self.result_label.setText("Status: Analyzing document via local SLM...")
+        self.result_label.setText("Status: Analyzing style and linguistic markers...")
         QApplication.processEvents()
 
         try:
@@ -72,17 +77,20 @@ class AuditClientApp(QWidget):
             )
             data = res.json()
             
-            score = data.get("risk_score", 0.0)
-            flagged = data.get("compliance_flag", False)
+            # Unpack expanded LLM attribution fields
+            is_ai = data.get("is_ai", False)
+            probability = data.get("ai_probability", 0.0)
+            suspected_source = data.get("suspected_source", "Unknown / Human")
             reasons = data.get("reasons", [])
 
-            if flagged:
-                self.result_label.setText(f"FLAGGED FOR REVIEW - AI Risk Score: {int(score * 100)}%")
+            if is_ai or probability > 50.0:
+                self.result_label.setText(f"FLAGGED: AI-Generated Content Detected ({probability:.1f}%)")
                 self.result_label.setStyleSheet("color: red; font-weight: bold; font-size: 14px;")
             else:
-                self.result_label.setText(f"PASSED COMPLIANCE - AI Risk Score: {int(score * 100)}%")
+                self.result_label.setText(f"PASSED: Human-Authored Likelihood High ({100.0 - probability:.1f}%)")
                 self.result_label.setStyleSheet("color: green; font-weight: bold; font-size: 14px;")
 
+            self.source_label.setText(f"Suspected Authoring Engine: <b>{suspected_source}</b>")
             self.reasons_out.setText("\n".join(f"• {r}" for r in reasons))
 
         except Exception as e:
@@ -95,5 +103,4 @@ if __name__ == "__main__":
     app = QApplication(sys.argv)
     window = AuditClientApp()
     window.show()
-    sys.argv[0]
     sys.exit(app.exec())
