@@ -22,16 +22,16 @@ def get_db_connection():
 
 def init_db():
   query = """
-    CREATE TABLE IF NOT EXISTS clinical_audit_logs (
-        id SERIAL PRIMARY KEY,
-        patient_id VARCHAR(64) NOT NULL,
-        provider_id VARCHAR(64) NOT NULL,
-        document_text TEXT NOT NULL,
-        ai_risk_score NUMERIC(3, 2) NOT NULL,
-        compliance_flag BOOLEAN DEFAULT FALSE,
-        reasons JSONB,
-        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-    );
+    CREATE TABLE IF NOT EXISTS audit_reports (
+    id SERIAL PRIMARY KEY,
+    timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    document_hash TEXT,
+    is_ai_generated BOOLEAN,
+    ai_probability FLOAT,
+    suspected_source VARCHAR(50), -- e.g., 'OpenAI', 'Claude', 'Gemini', 'Unknown'
+    confidence_breakdown JSONB,   -- Detailed model probabilities
+    raw_notes TEXT
+);
     CREATE INDEX IF NOT EXISTS idx_compliance_flag ON clinical_audit_logs(compliance_flag);
     """
   conn = get_db_connection()
