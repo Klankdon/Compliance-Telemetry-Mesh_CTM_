@@ -5,6 +5,9 @@ from fastapi import FastAPI, HTTPException, Depends
 from pydantic import BaseModel
 import psycopg2
 from psycopg2.extras import RealDictCursor
+from dotenv import load
+
+load_dotenv()
 
 app = FastAPI(title="BVI Clinical AI Audit Backend")
 
