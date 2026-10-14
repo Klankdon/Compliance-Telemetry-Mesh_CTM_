@@ -151,7 +151,7 @@ def calculate_text_metrics(text: str):
     return overall_ppl, effective_ppl, burstiness
 
 # =====================================================================
-# Core Audit API
+# Core Audit API Endpoint
 # =====================================================================
 @app.post("/api/audit")
 def analyze_clinical_document(req: AuditRequest):
@@ -162,7 +162,6 @@ def analyze_clinical_document(req: AuditRequest):
         raw_ppl, effective_ppl, burstiness = calculate_text_metrics(req.note_text)
 
         # Calibrated Curve for Clinical Shorthand on SmolLM2-135M
-        # Pure AI typically scores PPL < 15.0; Human clinical notes typically score PPL 18.0 - 32.0
         synthetic_score = max(0.0, min(100.0, (100.0 - (effective_ppl * 2.1))))
         probability = round(synthetic_score, 1)
 
@@ -180,8 +179,12 @@ def analyze_clinical_document(req: AuditRequest):
                 f"({', '.join(shorthand_hits[:3])}). Score reduced by {adjustment}%."
             )
 
-        # Final Classification Tiers
-        if probability >= 50.0:
+        # =====================================================================
+        # Updated Parameter Thresholds
+        # =====================================================================
+        
+        # TIER 1: Definitely AI (> 60.0%)
+        if probability > 60.0:
             is_ai = True
             suspected_source = top_engine if top_engine else "Definitive AI Model"
             reasons.extend([
@@ -194,17 +197,19 @@ def analyze_clinical_document(req: AuditRequest):
                     f"({', '.join(matched_phrases[:2])})."
                 )
 
-        elif probability >= 30.0:
-            is_ai = False if shorthand_hits else True
-            suspected_source = "Human Shorthand (Lorebook Calibrated)" if shorthand_hits else "Human & AI / Adjusted"
+        # TIER 2: Human Polished AI / Hybrid (46.0% - 60.0%)
+        elif probability >= 46.0:
+            is_ai = True
+            suspected_source = f"{top_engine} (Edited)" if top_engine else "Human Polished AI"
             reasons.extend([
-                f"Moderate token perplexity ({round(raw_ppl, 2)}), suggesting structured clinical drafting.",
+                f"Moderate token perplexity ({round(raw_ppl, 2)}), suggesting polished AI or hybrid drafting.",
                 f"Sentence variance index: {burstiness}."
             ])
 
+        # TIER 3: Human Authored (0.0% - 45.0%)
         else:
             is_ai = False
-            suspected_source = "Human / Unknown"
+            suspected_source = "Human Shorthand (Lorebook Calibrated)" if shorthand_hits else "Human / Unknown"
             reasons.extend([
                 f"High token perplexity ({round(raw_ppl, 2)}), reflecting natural human linguistic variation.",
                 f"Sentence burstiness: {burstiness}."
