@@ -1,0 +1,75 @@
+{
+  "metadata": {
+    "version": "1.0.0",
+    "facility": "Buffalo Valley Inc.",
+    "dataset_type": "Human Speech Baseline & Forensic AI Signatures",
+    "baseline_years": "2020-2022",
+    "description": "Pre-AI ground-truth clinical phrasing, facility shorthand, and model-specific forensic markers."
+  },
+  "facility_shorthand": [
+    "CT was present",
+    "CT was present for",
+    "Ct was also present for a",
+    "ct in group",
+    "group programming",
+    "Morning Gratitude",
+    "group therapy centered around",
+    "cravings and triggers",
+    "learning coping skills",
+    "primary therapy group",
+    "educational video",
+    "Big Book Study",
+    "12-Step group",
+    "didactic group",
+    "12 step etiquette",
+    "12 step fellowships",
+    "network of women in recovery",
+    "remained present and engaged",
+    "throughout the day's sessions",
+    "treatment hours",
+    "lecture on case management",
+    "tx plan",
+    "BAM Protective"
+  ],
+  "human_speech_phrases": [
+    "client participated in group discussion regarding",
+    "open discussion centered around relapse prevention",
+    "processed emotions related to family dynamics",
+    "client expressed frustration with progress",
+    "verbalized understanding of coping mechanisms",
+    "client arrived on time and remained attentive",
+    "group focused on identification of personal triggers",
+    "discussed strategies for maintaining sobriety",
+    "client engaged appropriately with peers during session",
+    "worked on identifying high risk situations",
+    "client completed daily assignment prior to group",
+    "discussed boundary setting with family members"
+  ],
+  "model_signatures": {
+    "Definitive AI / Microsoft Copilot": [
+      "fostering mutual support",
+      "recovery-focused decision making",
+      "develop healthier coping strategies",
+      "strengthen emotional awareness",
+      "growing insight into personal accountability"
+    ],
+    "Definitive AI / OpenAI (GPT-4)": [
+      "fostering a supportive",
+      "underscores the importance",
+      "it is crucial to note",
+      "pivotal role in his recovery",
+      "pivotal role in her recovery",
+      "seamlessly integrating",
+      "delve into"
+    ],
+    "Definitive AI / Anthropic Claude": [
+      "testament to his dedication",
+      "testament to her dedication",
+      "nuanced understanding",
+      "holistic approach to",
+      "notably, the client",
+      "demonstrates commendable",
+      "key takeaway"
+    ]
+  }
+}
