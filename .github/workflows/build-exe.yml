@@ -33,3 +33,5 @@ jobs:
       with:
         name: audit-client-exe
         path: dist/app_gui.exe
+        retention-days: 3   # Reduces retention from 90 days to 3 days
+
