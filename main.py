@@ -32,7 +32,7 @@ DATABASE_URL = os.getenv(
 # =====================================================================
 # Lorebook & Model Fingerprint Loader
 # =====================================================================
-LOREBOOK_PATH = os.path.join(os.path.dirname(__file__), "bvi_lorebook.json")
+LOREBOOK_PATH = os.path.join(os.path.dirname(__file__), "hrt.json")
 
 def load_lorebook():
     if os.path.exists(LOREBOOK_PATH):
@@ -40,7 +40,7 @@ def load_lorebook():
             with open(LOREBOOK_PATH, "r") as f:
                 return json.load(f)
         except Exception as e:
-            print(f"Warning: Failed to parse bvi_lorebook.json: {str(e)}")
+            print(f"Warning: Failed to parse hrt.json: {str(e)}")
     return {"facility_shorthand": [], "model_signatures": {}}
 
 lorebook = load_lorebook()
