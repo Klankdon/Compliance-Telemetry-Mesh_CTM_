@@ -1,5 +1,6 @@
 import os
 import json
+import sqlite3
 import psycopg2
 from psycopg2.extras import RealDictCursor
 
@@ -21,6 +22,13 @@ def get_db_connection():
         cursor_factory=RealDictCursor,
     )
 
+def ensure_dynamic_table(db_path, table_name, schema_definition):
+    """Dynamically creates a table if it doesn't already exist."""
+    conn = sqlite3.connect(db_path)
+    cursor = conn.cursor()
+    cursor.execute(f"CREATE TABLE IF NOT EXISTS {table_name} ({schema_definition});")
+    conn.commit()
+    conn.close()
 
 def init_db():
     query = """
