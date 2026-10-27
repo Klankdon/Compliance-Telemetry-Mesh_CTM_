@@ -21,13 +21,19 @@ class RemoteEdgeNode:
         self.config_path = config_path
         self.config = self._load_configuration()
         
-        # Parse settings from config
+        # Parse site and central server settings from config
         self.site = self.config.get("SiteSettings", "site", fallback="unknown_site")
         self.subnet = self.config.get("SiteSettings", "subnet", fallback="10.0.0.0/16")
         self.domain_controller = self.config.get("SiteSettings", "domain_controller", fallback="dc01.org.local")
         
+        # Central Perplexity Engine Routing
+        self.server_ip = self.config.get("CentralEngine", "server_ip", fallback="127.0.0.1")
+        self.server_port = self.config.getint("CentralEngine", "server_port", fallback=8443)
+        self.use_tls = self.config.getboolean("CentralEngine", "use_tls", fallback=True)
+        self.auth_token = self.config.get("CentralEngine", "node_auth_token", fallback="")
+        
         # Local SQLite buffer path for the 96-hour sliding window
-        self.db_path = "edge_telemetry_buffer.db"
+        self.db_path = "ai_violators.db"
         self._initialize_local_db()
 
     def _load_configuration(self):
@@ -40,6 +46,12 @@ class RemoteEdgeNode:
                 "subnet": "192.168.1.0/24",
                 "domain_controller": "DC-MAIN01.org.local",
                 "intune_connector": "yes"
+            }
+            config["CentralEngine"] = {
+                "server_ip": "192.168.1.100",
+                "server_port": "8443",
+                "use_tls": "yes",
+                "node_auth_token": "change_this_to_a_secure_shared_secret_key"
             }
             config["SecurityAndAccess"] = {
                 "ssh": "yes",
@@ -105,4 +117,50 @@ class RemoteEdgeNode:
         cursor.execute("""
             SELECT id, attempt_count_24h FROM ai_violations 
             WHERE device_id = ? AND attempted_target = ? 
-            AND
+            AND timestamp >= datetime('now', '-1 day')
+        """, (device_id, attempted_target))
+        row = cursor.fetchone()
+        
+        if row:
+            record_id, current_count = row
+            new_count = current_count + 1
+            cursor.execute("""
+                UPDATE ai_violations 
+                SET attempt_count_24h = ?, timestamp = CURRENT_TIMESTAMP 
+                WHERE id = ?
+            """, (new_count, record_id))
+            logger.info(f"Aggregated violation for device {device_id}: target '{attempted_target}' (Count: {new_count})")
+        else:
+            cursor.execute("""
+                INSERT INTO ai_violations (device_id, device_name, site_location, attempted_target, http_status_code, attempt_count_24h, metadata)
+                VALUES (?, ?, ?, ?, 403, 1, ?)
+            """, (device_id, device_name, self.site, attempted_target, str(metadata or {})))
+            logger.info(f"Recorded new violation for device {device_id} targeting '{attempted_target}'")
+            
+        conn.commit()
+        conn.close()
+
+    def run_agent_loop(self):
+        """Simulates the background daemon execution loop."""
+        logger.info(f"Remote Edge Agent started for site: [{self.site}] pointing to Central Hub: [{self.server_ip}:{self.server_port}]")
+        
+        # Example test emission to verify buffer integrity
+        self.log_violation(
+            device_id="DEV-CLINIC-042",
+            device_name="RECEPTION-PC-01",
+            attempted_target="api.openai.com",
+            metadata={"source": "GPO_Browser_Block", "vector_state": "active"}
+        )
+        
+        logger.info("Edge agent daemon running. Press Ctrl+C to exit.")
+        try:
+            while True:
+                # Background heartbeat & retention maintenance every hour
+                time.sleep(3600)
+                self.purge_expired_records()
+        except KeyboardInterrupt:
+            logger.info("Edge agent stopped gracefully by administrator.")
+
+if __name__ == "__main__":
+    agent = RemoteEdgeNode()
+    agent.run_agent_loop()
