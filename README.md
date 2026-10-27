@@ -73,6 +73,8 @@ web_gui_port = 59056
 buffer_retention_hours = 96
 sync_cron = 23:00
 
+---
+
 ## **2. Adding Custom Security Plugins**
 The extension suite features a dynamic plugin architecture (plugin_base.py). To add a new telemetry check (e.g., monitoring VPN attempts or GPO browser blocks):
 
@@ -82,15 +84,17 @@ Inherit from EdgeSecurityPlugin and implement the required collect() method.
 
 The core engine (extension_app.py) automatically discovers, loads, and executes your plugin on a scheduled loop, dynamically updating the local SQLite buffer (ai_violators.db).
 
-3. Running the Edge Agent
+## 3. Running the Edge Agent
 To spin up the background telemetry service on a remote node:
 ```Bash
 cd remote_devices/
 python extension_app.py
+---
 
 To manually execute or schedule the daily cryptographic sync manifest (hashing the rolling 96-hour buffer and transmitting it securely to the central Perplexity database hub):
 ```Bash
 python sync_agent.py
+---
 
 ## **Maintenance & Long-Term Operations**
 To ensure the system remains resilient, accurate, and nearly fully automated over time, follow the maintenance guidelines below.
@@ -99,6 +103,7 @@ Routine Maintenance Checklist
 Dependency Updates: Periodically review requirements.txt and update local Python packages to patch security vulnerabilities:
 ```Bash
 pip install --upgrade -r requirements.txt
+---
 
 ## **2. Database Health:**
 Monitor local database files (db.py and edge SQLite buffers) to ensure audit logs and 96-hour rolling violation windows are archiving correctly and disk space is conserved.
@@ -117,6 +122,7 @@ python3 -m venv venv
 source venv/bin/activate
 pip install --upgrade pip
 pip install -r requirements.txt
+---
 
 ## 2. Configure Environment Variables:
 Review and configure the local .env file (and node_config.conf for edge nodes) to match local model paths and database endpoints.
