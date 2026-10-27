@@ -3,6 +3,8 @@ import time
 import sqlite3
 import configparser
 import logging
+import importlib
+import glob
 from datetime import datetime, timedelta
 
 # Configure logging for the edge node telemetry service
@@ -35,6 +37,63 @@ class RemoteEdgeNode:
         # Local SQLite buffer path for the 96-hour sliding window
         self.db_path = "ai_violators.db"
         self._initialize_local_db()
+
+    def load_plugins(self):
+        """Dynamically discovers and loads all security plugins from the plugins/ directory."""
+        self.plugins = []
+        plugin_files = glob.glob("plugins/*.py")
+        
+        for file_path in plugin_files:
+            module_name = os.path.basename(file_path)[:-3]
+            if module_name.startswith("__"):
+                continue
+            try:
+                # Dynamic import
+                spec = importlib.util.spec_from_file_location(module_name, file_path)
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                
+                # Look for classes inheriting from EdgeSecurityPlugin
+                for item_name in dir(mod):
+                    item = getattr(mod, item_name)
+                    if isinstance(item, type) and issubclass(item, EdgeSecurityPlugin) and item is not EdgeSecurityPlugin:
+                        plugin_instance = item(self)
+                        plugin_instance.setup()
+                        self.plugins.append(plugin_instance)
+                        logger.info(f"Loaded extension plugin: [{item_name}]")
+            except Exception as e:
+                logger.error(f"Failed to load plugin from {file_path}: {e}")
+
+    def run_agent_loop(self):
+        """Updated daemon execution loop with dynamic plugin polling."""
+        logger.info(f"Remote Edge Agent started for site: [{self.site}]")
+        self.load_plugins()
+        
+        logger.info("Edge agent daemon running with active plugins. Press Ctrl+C to exit.")
+        try:
+            while True:
+                # Poll all loaded plugins every hour
+                for plugin in self.plugins:
+                    try:
+                        events = plugin.collect()
+                        for event in events:
+                            self.log_violation(
+                                device_id=event.get("device_id"),
+                                device_name=event.get("device_name"),
+                                attempted_target=event.get("attempted_target"),
+                                metadata=event.get("metadata")
+                            )
+                    except Exception as e:
+                        logger.error(f"Error running plugin {plugin.plugin_name}: {e}")
+                
+                # Maintenance & 96-hour retention purge
+                self.purge_expired_records()
+                time.sleep(3600)
+                
+        except KeyboardInterrupt:
+            logger.info("Edge agent stopped gracefully. Cleaning up plugins...")
+            for plugin in self.plugins:
+                plugin.cleanup()
 
     def _load_configuration(self):
         """Loads or creates a default node configuration file."""
