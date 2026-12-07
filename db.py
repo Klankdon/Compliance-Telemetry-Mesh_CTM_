@@ -3,15 +3,23 @@ import json
 import psycopg2
 from psycopg2.extras import RealDictCursor
 
-# Database Connection Settings
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
+# Database Connection Settings (set via environment or .env)
 DB_HOST = os.getenv("DB_HOST", "127.0.0.1")
-DB_PORT = int(os.getenv("DB_PORT", 5432))
-DB_NAME = os.getenv("DB_NAME", "clinical_audit")
-DB_USER = os.getenv("DB_USER", "audit_admin")
-DB_PASS = os.getenv("DB_PASS", "SecurePassword123!")
+DB_PORT = int(os.getenv("DB_PORT", "5432"))
+DB_NAME = os.getenv("DB_NAME", "ctm_audit")
+DB_USER = os.getenv("DB_USER", "ctm_admin")
+DB_PASS = os.getenv("DB_PASS", "")
 
 
 def get_db_connection():
+    if not DB_PASS:
+        raise ValueError("DB_PASS environment variable is not set.")
     return psycopg2.connect(
         host=DB_HOST,
         port=DB_PORT,
@@ -23,30 +31,30 @@ def get_db_connection():
 
 
 def init_db():
-    """Initializes both live production audit logs and the shadow/staging tables."""
+    """Initializes both primary audit logs and shadow/staging evaluation tables."""
     query = """
-    -- Live Production Audit Table
+    -- Primary Audit Table
     CREATE TABLE IF NOT EXISTS audit_logs (
         id SERIAL PRIMARY KEY,
         timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        patient_id TEXT,
-        provider_id TEXT,
+        subject_id TEXT,
+        actor_id TEXT,
         is_ai BOOLEAN,
         ai_probability FLOAT,
         suspected_source VARCHAR(50),
         reasons JSONB,
-        raw_note TEXT
+        raw_content TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_is_ai ON audit_logs(is_ai);
-    CREATE INDEX IF NOT EXISTS idx_provider_id ON audit_logs(provider_id);
+    CREATE INDEX IF NOT EXISTS idx_actor_id ON audit_logs(actor_id);
 
     -- Shadow / Staging Evaluation Table
     CREATE TABLE IF NOT EXISTS audit_logs_staging (
         id SERIAL PRIMARY KEY,
         timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         audit_log_id INT REFERENCES audit_logs(id) ON DELETE CASCADE,
-        patient_id TEXT,
-        provider_id TEXT,
+        subject_id TEXT,
+        actor_id TEXT,
         staging_is_ai BOOLEAN,
         staging_ai_probability FLOAT,
         live_ai_probability FLOAT,
@@ -66,17 +74,17 @@ def init_db():
 
 
 def save_audit_record(
-    patient_id: str,
-    provider_id: str,
-    raw_note: str,
+    subject_id: str,
+    actor_id: str,
+    raw_content: str,
     is_ai: bool,
     ai_probability: float,
     suspected_source: str,
     reasons: list,
 ) -> int:
-    """Saves a primary live audit record and returns its generated ID."""
+    """Saves a primary audit record and returns its generated ID."""
     query = """
-    INSERT INTO audit_logs (patient_id, provider_id, raw_note, is_ai, ai_probability, suspected_source, reasons)
+    INSERT INTO audit_logs (subject_id, actor_id, raw_content, is_ai, ai_probability, suspected_source, reasons)
     VALUES (%s, %s, %s, %s, %s, %s, %s)
     RETURNING id;
     """
@@ -85,9 +93,9 @@ def save_audit_record(
         cur.execute(
             query,
             (
-                patient_id,
-                provider_id,
-                raw_note,
+                subject_id,
+                actor_id,
+                raw_content,
                 is_ai,
                 ai_probability,
                 suspected_source,
@@ -102,8 +110,8 @@ def save_audit_record(
 
 def save_staging_record(
     audit_log_id: int,
-    patient_id: str,
-    provider_id: str,
+    subject_id: str,
+    actor_id: str,
     staging_is_ai: bool,
     staging_ai_probability: float,
     live_ai_probability: float,
@@ -112,12 +120,16 @@ def save_staging_record(
     run_status: str = "SUCCESS",
     error_message: str = None,
 ):
-    """Saves a parallel shadow audit result generated during a training.json run."""
-    score_delta = round(abs(staging_ai_probability - live_ai_probability), 4) if staging_ai_probability is not None else 0.0
+    """Saves a parallel shadow audit result generated during a benchmark/evaluation run."""
+    score_delta = (
+        round(abs(staging_ai_probability - live_ai_probability), 4)
+        if staging_ai_probability is not None
+        else 0.0
+    )
 
     query = """
     INSERT INTO audit_logs_staging (
-        audit_log_id, patient_id, provider_id, staging_is_ai,
+        audit_log_id, subject_id, actor_id, staging_is_ai,
         staging_ai_probability, live_ai_probability, score_delta,
         suspected_source, reasons, run_status, error_message
     )
@@ -129,8 +141,8 @@ def save_staging_record(
             query,
             (
                 audit_log_id,
-                patient_id,
-                provider_id,
+                subject_id,
+                actor_id,
                 staging_is_ai,
                 staging_ai_probability,
                 live_ai_probability,
