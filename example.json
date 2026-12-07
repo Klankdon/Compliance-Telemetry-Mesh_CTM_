@@ -1,0 +1,27 @@
+{
+  "metadata": {
+    "version": "1.0.0",
+    "profile": "generic_system_baseline",
+    "description": "Sample placeholder baseline and indicator structure for alternative or custom deployments."
+  },
+  "baseline_patterns": [
+    "scheduled maintenance window completed",
+    "routine status check recorded",
+    "standard configuration verified"
+  ],
+  "expected_phrases": [
+    "service operating within normal parameters",
+    "no anomalies observed during check",
+    "completed task as scheduled"
+  ],
+  "indicator_groups": {
+    "high_velocity_or_repetitive": [
+      "repeated identical status lines",
+      "uniform cadence across bursts"
+    ],
+    "template_or_boilerplate": [
+      "standardized summary template",
+      "generic boilerplate phrasing"
+    ]
+  }
+}
