@@ -1,11 +1,11 @@
 import os
 from plugin_base import EdgeSecurityPlugin
 
+
 class GPOBlockMonitorPlugin(EdgeSecurityPlugin):
     def setup(self):
         super().setup()
-        # Custom table initialization if this plugin needs dedicated storage
-        # (Leveraging your dynamic table requirement in db.py)
+        # Optional hook for plugin-specific local state or watchers
         pass
 
     def collect(self):
@@ -14,20 +14,19 @@ class GPOBlockMonitorPlugin(EdgeSecurityPlugin):
         Returns a list of structured telemetry events.
         """
         collected_events = []
-        
-        # Simulated detection logic (in production, this would parse Windows Event Logs 
-        # or a local browser policy log file)
-        # Example finding:
+
+        # Simulated detection logic (in production, this would parse local
+        # system/event logs or browser policy telemetry)
         simulated_intercept = {
-            "device_id": "DEV-CLINIC-042",
-            "device_name": "RECEPTION-PC-01",
+            "device_id": "DEV-EDGE-001",
+            "device_name": "WORKSTATION-01",
             "attempted_target": "api.openai.com",
             "metadata": {
-                "source": "GPO_Browser_Block", 
+                "source": "GPO_Browser_Block",
                 "vector_state": "active",
-                "trigger_rule": "AI_Model_Domain_Blocklist"
-            }
+                "trigger_rule": "AI_Model_Domain_Blocklist",
+            },
         }
         collected_events.append(simulated_intercept)
-        
+
         return collected_events
