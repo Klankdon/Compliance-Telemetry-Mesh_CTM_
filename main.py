@@ -13,16 +13,16 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-app = FastAPI(title="BVI Clinical AI Audit Backend (Local Perplexity Engine)")
+app = FastAPI(title="CTM Audit Backend (Local Perplexity Engine)")
 
 # =====================================================================
 # Database Configuration
 # =====================================================================
-DB_USER = os.getenv("DB_USER", "audit_admin")
-DB_PASS = os.getenv("DB_PASS", "SecurePassword123!")
+DB_USER = os.getenv("DB_USER", "ctm_admin")
+DB_PASS = os.getenv("DB_PASS", "")
 DB_HOST = os.getenv("DB_HOST", "127.0.0.1")
 DB_PORT = os.getenv("DB_PORT", "5432")
-DB_NAME = os.getenv("DB_NAME", "clinical_audit")
+DB_NAME = os.getenv("DB_NAME", "ctm_audit")
 
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
@@ -30,27 +30,33 @@ DATABASE_URL = os.getenv(
 )
 
 # =====================================================================
-# Lorebook & Model Fingerprint Loader
+# Baseline & Model Fingerprint Loader
 # =====================================================================
-LOREBOOK_PATH = os.path.join(os.path.dirname(__file__), "hrt.json")
+BASELINE_FILE = os.getenv("CTM_BASELINE_FILE", "hrt.json")
+LOREBOOK_PATH = os.path.join(os.path.dirname(__file__), BASELINE_FILE)
+
 
 def load_lorebook():
     if os.path.exists(LOREBOOK_PATH):
         try:
-            with open(LOREBOOK_PATH, "r") as f:
+            with open(LOREBOOK_PATH, "r", encoding="utf-8") as f:
                 return json.load(f)
         except Exception as e:
-            print(f"Warning: Failed to parse hrt.json: {str(e)}")
+            print(f"Warning: Failed to parse {BASELINE_FILE}: {str(e)}")
     return {"facility_shorthand": [], "model_signatures": {}}
 
+
 lorebook = load_lorebook()
+
 
 def evaluate_lorebook_matches(text: str):
     text_lower = text.lower()
     return [
-        phrase for phrase in lorebook.get("facility_shorthand", []) 
+        phrase
+        for phrase in lorebook.get("facility_shorthand", [])
         if phrase.lower() in text_lower
     ]
+
 
 def detect_model_fingerprint(text: str):
     text_lower = text.lower()
@@ -58,7 +64,9 @@ def detect_model_fingerprint(text: str):
 
     signatures = lorebook.get("model_signatures", {})
     for engine_name, phrases in signatures.items():
-        matched_phrases = [phrase for phrase in phrases if phrase.lower() in text_lower]
+        matched_phrases = [
+            phrase for phrase in phrases if phrase.lower() in text_lower
+        ]
         if matched_phrases:
             model_hits[engine_name] = matched_phrases
 
@@ -67,6 +75,7 @@ def detect_model_fingerprint(text: str):
 
     top_engine = max(model_hits, key=lambda k: len(model_hits[k]))
     return top_engine, model_hits[top_engine]
+
 
 # =====================================================================
 # Model Initialization
@@ -78,13 +87,19 @@ model = AutoModelForCausalLM.from_pretrained(MODEL_ID)
 model.eval()
 print("Model loaded successfully.")
 
+
 class AuditRequest(BaseModel):
-    patient_id: str
-    provider_id: str
-    note_text: str
+    subject_id: str = ""
+    actor_id: str = ""
+    doc_type: str = ""
+    content_text: str
+
 
 def get_db_connection():
+    if not DB_PASS and "DATABASE_URL" not in os.environ:
+        raise ValueError("DB_PASS or DATABASE_URL environment variable must be set.")
     return psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
+
 
 @app.on_event("startup")
 def setup_database():
@@ -95,13 +110,13 @@ def setup_database():
             CREATE TABLE IF NOT EXISTS audit_logs (
                 id SERIAL PRIMARY KEY,
                 timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                patient_id TEXT,
-                provider_id TEXT,
+                subject_id TEXT,
+                actor_id TEXT,
                 is_ai BOOLEAN,
                 ai_probability FLOAT,
                 suspected_source VARCHAR(100),
                 reasons JSONB,
-                raw_note TEXT
+                raw_content TEXT
             );
         """)
         conn.commit()
@@ -110,8 +125,9 @@ def setup_database():
     except Exception as e:
         print(f"Database initialization warning: {str(e)}")
 
+
 # =====================================================================
-# Perplexity & EHR Metric Calculation
+# Perplexity & Telemetry Metric Calculation
 # =====================================================================
 def compute_ppl_for_text(text: str) -> float:
     inputs = tokenizer(text, return_tensors="pt", truncation=True, max_length=2048)
@@ -125,20 +141,29 @@ def compute_ppl_for_text(text: str) -> float:
         loss = outputs.loss.item()
         return math.exp(loss)
 
+
 def calculate_text_metrics(text: str):
     overall_ppl = compute_ppl_for_text(text)
     if overall_ppl == 0.0:
         raise ValueError("Text sample too short.")
 
-    # Check for repetitive EHR billing time logs (e.g., '1.5 hours of', '45 minutes of')
-    time_log_matches = re.findall(r'\b\d+(\.\d+)?\s*(hour|hours|minute|minutes|mins)\b', text, re.IGNORECASE)
-    
-    # Adjust baseline PPL upward if standard EHR time tracking is present
+    # Check for repetitive time/duration entries (e.g., '1.5 hours', '45 minutes')
+    time_log_matches = re.findall(
+        r"\b\d+(\.\d+)?\s*(hour|hours|minute|minutes|mins)\b",
+        text,
+        re.IGNORECASE,
+    )
+
+    # Adjust baseline PPL upward if repetitive duration logs are present
     effective_ppl = overall_ppl
     if len(time_log_matches) >= 3:
-        effective_ppl += 4.0  # Normalize for standard billing structures
+        effective_ppl += 4.0  # Normalize for repetitive duration entries
 
-    sentences = [s.strip() for s in re.split(r'[.!?]+\s+', text) if len(s.strip().split()) > 3]
+    sentences = [
+        s.strip()
+        for s in re.split(r"[.!?]+\s+", text)
+        if len(s.strip().split()) > 3
+    ]
 
     sentence_ppls = []
     for s in sentences:
@@ -146,72 +171,79 @@ def calculate_text_metrics(text: str):
         if p > 0.0:
             sentence_ppls.append(p)
 
-    burstiness = round(statistics.stdev(sentence_ppls), 2) if len(sentence_ppls) > 1 else 0.0
+    burstiness = (
+        round(statistics.stdev(sentence_ppls), 2)
+        if len(sentence_ppls) > 1
+        else 0.0
+    )
 
     return overall_ppl, effective_ppl, burstiness
+
 
 # =====================================================================
 # Core Audit API Endpoint
 # =====================================================================
 @app.post("/api/audit")
-def analyze_clinical_document(req: AuditRequest):
-    if not req.note_text.strip():
-        raise HTTPException(status_code=400, detail="Note text field cannot be empty.")
+def analyze_document(req: AuditRequest):
+    if not req.content_text.strip():
+        raise HTTPException(status_code=400, detail="Content text field cannot be empty.")
 
     try:
-        raw_ppl, effective_ppl, burstiness = calculate_text_metrics(req.note_text)
+        raw_ppl, effective_ppl, burstiness = calculate_text_metrics(req.content_text)
 
-        # Calibrated Curve for Clinical Shorthand on SmolLM2-135M
+        # Calibrated Curve for Local Perplexity Scoring
         synthetic_score = max(0.0, min(100.0, (100.0 - (effective_ppl * 2.1))))
         probability = round(synthetic_score, 1)
 
-        shorthand_hits = evaluate_lorebook_matches(req.note_text)
-        top_engine, matched_phrases = detect_model_fingerprint(req.note_text)
+        shorthand_hits = evaluate_lorebook_matches(req.content_text)
+        top_engine, matched_phrases = detect_model_fingerprint(req.content_text)
 
         reasons = []
 
-        # Apply Lorebook Shorthand Mitigation Unconditionally
+        # Apply Baseline Shorthand Mitigation Unconditionally
         if shorthand_hits and not matched_phrases:
             adjustment = len(shorthand_hits) * 8.0
             probability = max(0.0, round(probability - adjustment, 1))
             reasons.append(
-                f"Lorebook Mitigation: Verified {len(shorthand_hits)} facility shorthand term(s) "
+                f"Baseline Mitigation: Verified {len(shorthand_hits)} baseline term(s) "
                 f"({', '.join(shorthand_hits[:3])}). Score reduced by {adjustment}%."
             )
 
         # =====================================================================
-        # Updated Parameter Thresholds
+        # Parameter Thresholds
         # =====================================================================
-        
-        # TIER 1: Definitely AI (> 60.0%)
+
+        # TIER 1: High AI Probability (> 60.0%)
         if probability > 60.0:
             is_ai = True
-            suspected_source = top_engine if top_engine else "Definitive AI Model"
+            suspected_source = top_engine if top_engine else "Likely AI Model"
             reasons.extend([
-                f"Low token perplexity ({round(raw_ppl, 2)}), indicating highly predictable synthetic text.",
+                f"Low token perplexity ({round(raw_ppl, 2)}), indicating predictable synthetic text.",
                 f"Sentence burstiness index: {burstiness}."
             ])
             if matched_phrases:
                 reasons.append(
-                    f"Fingerprint Match: Detected vocabulary common to {suspected_source} "
+                    f"Fingerprint Match: Detected phrasing common to {suspected_source} "
                     f"({', '.join(matched_phrases[:2])})."
                 )
 
-        # TIER 2: Human Polished AI / Hybrid (46.0% - 60.0%)
+        # TIER 2: Mixed / Polished AI (46.0% - 60.0%)
         elif probability >= 46.0:
             is_ai = True
-            suspected_source = f"{top_engine} (Edited)" if top_engine else "Human Polished AI"
+            suspected_source = f"{top_engine} (Edited)" if top_engine else "Polished / Hybrid AI"
             reasons.extend([
-                f"Moderate token perplexity ({round(raw_ppl, 2)}), suggesting polished AI or hybrid drafting.",
+                f"Moderate token perplexity ({round(raw_ppl, 2)}), suggesting polished or hybrid text.",
                 f"Sentence variance index: {burstiness}."
             ])
 
-        # TIER 3: Human Authored (0.0% - 45.0%)
+        # TIER 3: Human / Baseline Authored (0.0% - 45.0%)
         else:
             is_ai = False
-            suspected_source = "Human Shorthand (Lorebook Calibrated)" if shorthand_hits else "Human / Unknown"
+            suspected_source = (
+                "Baseline Shorthand (Calibrated)" if shorthand_hits else "Human / Baseline"
+            )
             reasons.extend([
-                f"High token perplexity ({round(raw_ppl, 2)}), reflecting natural human linguistic variation.",
+                f"High token perplexity ({round(raw_ppl, 2)}), reflecting natural variation.",
                 f"Sentence burstiness: {burstiness}."
             ])
 
@@ -226,10 +258,18 @@ def analyze_clinical_document(req: AuditRequest):
         cur = conn.cursor()
         cur.execute(
             """
-            INSERT INTO audit_logs (patient_id, provider_id, is_ai, ai_probability, suspected_source, reasons, raw_note)
+            INSERT INTO audit_logs (subject_id, actor_id, is_ai, ai_probability, suspected_source, reasons, raw_content)
             VALUES (%s, %s, %s, %s, %s, %s, %s)
             """,
-            (req.patient_id, req.provider_id, is_ai, probability, suspected_source, json.dumps(reasons), req.note_text)
+            (
+                req.subject_id,
+                req.actor_id,
+                is_ai,
+                probability,
+                suspected_source,
+                json.dumps(reasons),
+                req.content_text,
+            ),
         )
         conn.commit()
         cur.close()
@@ -248,6 +288,6 @@ def analyze_clinical_document(req: AuditRequest):
         "metrics": {
             "burstiness": burstiness,
             "entropy": round(math.log(raw_ppl + 1) * 2, 2),
-            "word_count": len(req.note_text.split())
-        }
+            "word_count": len(req.content_text.split()),
+        },
     }
