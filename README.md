@@ -45,6 +45,9 @@ The system is engineered for local autonomy, combining a Python backend with a d
 * **Deterministic Rules & Baselines:** Uses structured JSON baseline and signature files (such as `hrt.json` or `example.json`) to adjust scoring against known domain phrasing and reduce false positives on standard templates or shorthand.
 * **Modular Security Extensions (`remote_devices/`):** Deploys lightweight edge nodes across remote sites to monitor endpoint activity, log policy/GPO block intercepts, maintain a 96-hour rolling SQLite buffer, and package SHA-256 hashed telemetry manifests for central ingestion.
 
+## Commercial Licenses available by request. 
+
+email jmcgehee@si-nexus.org or jmcgehee@zohomail.com
 ---
 
 ## Implementing & Configuring Remote Security Extensions
@@ -126,6 +129,6 @@ Bash
 python app_gui.py ```
 
 _________________________________________________________________________________________________________________________________
-Commercial Licenses available by request. email jmcgehee@si-nexus.org or jmcgehee@zohomail.com
+
 
 
