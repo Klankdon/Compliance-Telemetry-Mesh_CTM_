@@ -123,4 +123,9 @@ Copy .env.example to .env (and configure node_config.conf for edge nodes) to set
 Start the backend API or desktop interface:
 
 Bash
-python app_gui.py
+python app_gui.py ```
+
+_________________________________________________________________________________________________________________________________
+Commercial Licenses available by request. email jmcgehee@si-nexus.org or jmcgehee@zohomail.com
+
+
